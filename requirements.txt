@@ -1,0 +1,16 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+python-dotenv>=1.0
+requests>=2.32
+numpy>=1.26
+pandas>=2.2
+streamlit>=1.41
+langgraph>=0.4
+langgraph-checkpoint-postgres>=2.0
+langchain>=0.3
+langchain-core>=0.3
+langchain-openai>=0.3
+openai>=1.50
+psycopg[binary,pool]>=3.2
+pydantic>=2.7

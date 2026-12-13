@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pgdata/
+# do NOT commit the assessment document
+Joveo_Talent_Agent_Assessment.pdf
+tenv
