@@ -763,7 +763,7 @@ def fetch_postings(state: AgentState):
     done, used, errors = set(), 0, 0
     scope = state.get("retry_count", 0)
     all_new = 0
-    while queue and used < st["max_api_calls"] and all_new + unique < plan["target_postings"]:
+    while queue and used < st["max_api_calls"] and all_new < plan["target_postings"]:  # target is PER PASS
         c = queue.popleft()
         key = (c["what"], c["where"], c["page"])
         if key in done:
@@ -784,6 +784,7 @@ def fetch_postings(state: AgentState):
             seen_id.add(p["id"])
             seen_fp.add(fp)
             p["scope"] = scope
+            p["nationwide"] = bool(state["request"].get("location")) and not plan["where"]
             p["title_score"] = round(title_score(p["title"], plan["title_variants"]), 2)
             collected.append(p)
             all_new += 1
@@ -913,7 +914,7 @@ def compute_stats(state: AgentState):
                      "days_old": p.get("days_old"), "salary_annual": round(sal * rate) if sal else None,
                      "skills": e["skills"] if e else [], "seniority": e["seniority"] if e else "unknown",
                      "relevant": e["relevant"] if e else True, "analysed": bool(e), "url": p["url"],
-                     "scope": p.get("scope", 0)})
+                     "scope": p.get("scope", 0), "nationwide": p.get("nationwide", False)})
     rel = [r for r in rows if r["relevant"]]
     n_rel, n_an = len(rel), sum(1 for r in rows if r["analysed"])
 
@@ -961,7 +962,8 @@ def compute_stats(state: AgentState):
              "employers": [{"name": k, "count": v} for k, v in emp.most_common(st["top_n_employers"])],
              "distinct_employers": len(emp), "salary": salary, "skills": skills, "skill_base": skill_base,
              "top_titles": top_titles,
-             "seniority_mix": dict(Counter(r["seniority"] for r in rel if r["analysed"]))}
+             "seniority_mix": dict(Counter(r["seniority"] for r in rel if r["analysed"])),
+             "nationwide_relevant": sum(1 for r in rel if r["nationwide"])}
     if n_rel < st["min_postings"]:
         notes.append(f"Only {n_rel} confirmed-relevant postings after {state.get('retry_count', 0)} retries "
                      f"(minimum wanted {st['min_postings']}); results are directional.")
@@ -1042,6 +1044,13 @@ def write_brief(state: AgentState):
         insights.append(Insight(
             finding=f"The search was broadened {state['retry_count']}x to find enough postings; treat results as directional.",
             confidence="Low", postings_count=n_rel))
+
+    if stats.get("nationwide_relevant"):
+        k = stats["nationwide_relevant"]
+        insights.append(Insight(
+            finding=f"{k} of the {n_rel} relevant postings come from the nationwide fallback search, not "
+                    f"{req['location']}; treat location-specific conclusions as directional.",
+            confidence="Low", postings_count=k))
 
     # ---- LLM summary, accepted only if every number in it exists in the facts
     summary = None
