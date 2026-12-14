@@ -21,6 +21,40 @@ WORK_MODES = ["", "On-site", "Hybrid", "Remote"]
 
 st.set_page_config(page_title="Talent Market Scout", page_icon="🧭", layout="wide")
 
+def _port_open(port: int) -> bool:
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+@st.cache_resource(show_spinner="Starting backend…")
+def start_backend():
+    url = urlparse(API)
+    if url.hostname not in ("localhost", "127.0.0.1"):
+        return  # external backend
+    port = url.port or 8000
+    if _port_open(port):
+        return  # already running (e.g. uvicorn in another terminal)
+
+    try:  # copy Streamlit secrets into env vars before backend.py reads them
+        for k, v in st.secrets.items():
+            if isinstance(v, str):
+                os.environ.setdefault(k, v)
+    except FileNotFoundError:
+        pass  # no secrets file: rely on .env / environment
+
+    import uvicorn
+    from backend import app as backend_app
+
+    threading.Thread(target=uvicorn.run, daemon=True,
+                     kwargs={"app": backend_app, "host": "127.0.0.1", "port": port}).start()
+    for _ in range(120):  # up to 60 s
+        if _port_open(port):
+            return
+        time.sleep(0.5)
+    raise RuntimeError("Backend did not start. Check the app logs.")
+
+
+start_backend()
 
 # ----------------------------------------------------------------------------- API helpers
 def api(method: str, path: str, **kw):
